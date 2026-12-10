@@ -1,5 +1,9 @@
 import { wedding } from "../config";
 
+/* =====================================
+   TYPES
+===================================== */
+
 export type Attendance =
     | "Hadir"
     | "Tidak Hadir";
@@ -18,13 +22,35 @@ export type RsvpItem = RsvpPayload & {
     timestamp: string;
 };
 
+type ApiRsvpItem = {
+    timestamp?: string;
+
+    name?: string;
+
+    attendance?: Attendance;
+
+    guests?: number | string;
+
+    count?: number | string;
+
+    guestCount?: number | string;
+
+    message?: string;
+};
+
 type ApiResponse = {
     success: boolean;
 
     message?: string;
 
-    data?: RsvpItem[];
+    data?: ApiRsvpItem[];
+
+    wishes?: ApiRsvpItem[];
 };
+
+/* =====================================
+   GET API URL
+===================================== */
 
 function getApiUrl(): string {
     const url =
@@ -38,6 +64,10 @@ function getApiUrl(): string {
 
     return url;
 }
+
+/* =====================================
+   REQUEST HELPER
+===================================== */
 
 async function request(
     url: string,
@@ -64,34 +94,62 @@ async function request(
 
         if (!response.ok) {
             throw new Error(
-                `HTTP error ${response.status}`
+                `HTTP Error ${response.status}`
             );
         }
 
-        const result =
-            (await response.json()) as ApiResponse;
+        const text =
+            await response.text();
 
-        if (!result.success) {
+        let result: ApiResponse;
+
+        try {
+            result =
+                JSON.parse(text) as ApiResponse;
+
+        } catch {
             throw new Error(
-                result.message ||
+                "Respons Google Apps Script tidak valid."
+            );
+        }
+
+        if (
+            !result ||
+            result.success !== true
+        ) {
+            throw new Error(
+                result?.message ||
                 "Permintaan tidak berhasil."
             );
         }
 
         return result;
+
+    } catch (error) {
+        if (
+            error instanceof Error &&
+            error.name === "AbortError"
+        ) {
+            throw new Error(
+                "Waktu tunggu habis. Periksa apakah konfirmasi sudah tersimpan sebelum mencoba kembali."
+            );
+        }
+
+        throw error;
+
     } finally {
         window.clearTimeout(timeout);
     }
 }
 
 /* =====================================
-   GET WISHES
+   GET GUEST WISHES
 ===================================== */
 
-export async function getWishes(): Promise<RsvpItem[]> {
-    const url = new URL(
-        getApiUrl()
-    );
+export async function getWishes():
+    Promise<RsvpItem[]> {
+    const url =
+        new URL(getApiUrl());
 
     url.searchParams.set(
         "action",
@@ -103,13 +161,50 @@ export async function getWishes(): Promise<RsvpItem[]> {
         String(Date.now())
     );
 
-    const response = await request(
-        url.toString()
-    );
+    const response =
+        await request(url.toString());
 
-    return Array.isArray(response.data)
-        ? response.data
-        : [];
+    const items =
+        Array.isArray(response.data)
+            ? response.data
+            : Array.isArray(response.wishes)
+                ? response.wishes
+                : [];
+
+    return items
+        .filter(
+            (item) =>
+                item &&
+                (
+                    item.attendance === "Hadir" ||
+                    item.attendance === "Tidak Hadir"
+                )
+        )
+        .map((item) => ({
+            timestamp:
+                String(item.timestamp ?? ""),
+
+            name:
+                String(item.name ?? ""),
+
+            attendance:
+                item.attendance === "Tidak Hadir"
+                    ? "Tidak Hadir"
+                    : "Hadir",
+
+            guests:
+                item.attendance === "Tidak Hadir"
+                    ? 0
+                    : Number(
+                        item.count ??
+                        item.guests ??
+                        item.guestCount ??
+                        0
+                    ),
+
+            message:
+                String(item.message ?? ""),
+        }));
 }
 
 /* =====================================
@@ -119,21 +214,110 @@ export async function getWishes(): Promise<RsvpItem[]> {
 export async function submitRsvp(
     payload: RsvpPayload
 ): Promise<void> {
-    const body = new URLSearchParams({
+
+    /* =====================================
+       NORMALIZE INPUT
+    ===================================== */
+
+    const name =
+        payload.name.trim();
+
+    const attendance =
+        payload.attendance;
+
+    const message =
+        payload.message.trim();
+
+    const maxGuests =
+        wedding.rsvp.maxGuests;
+
+    /* =====================================
+       VALIDATE NAME
+    ===================================== */
+
+    if (!name) {
+        throw new Error(
+            "Nama wajib diisi."
+        );
+    }
+
+    /* =====================================
+       VALIDATE ATTENDANCE
+    ===================================== */
+
+    if (
+        attendance !== "Hadir" &&
+        attendance !== "Tidak Hadir"
+    ) {
+        throw new Error(
+            "Status kehadiran tidak valid."
+        );
+    }
+
+    /* =====================================
+       NORMALIZE GUEST COUNT
+    ===================================== */
+
+    const count =
+        attendance === "Tidak Hadir"
+            ? 0
+            : Number(payload.guests);
+
+    /* =====================================
+       VALIDATE GUEST COUNT
+    ===================================== */
+
+    if (
+        attendance === "Hadir" &&
+        (
+            !Number.isInteger(count) ||
+            count < 1 ||
+            count > maxGuests
+        )
+    ) {
+        throw new Error(
+            `Jumlah tamu harus antara 1 sampai ${maxGuests} orang.`
+        );
+    }
+
+    /* =====================================
+       REQUEST PAYLOAD
+
+       Mengikuti implementasi RSVP
+       yang sudah berhasil diuji.
+
+       count dan guests dikirim bersamaan
+       untuk menjaga kompatibilitas.
+    ===================================== */
+
+    const requestBody = {
         action: "submit",
 
-        name: payload.name.trim(),
+        name,
 
-        attendance: payload.attendance,
+        attendance,
 
-        guests: String(payload.guests),
+        count,
 
-        message: payload.message.trim(),
-    });
+        guests: count,
+
+        message,
+    };
+
+    /* =====================================
+       SEND RSVP
+    ===================================== */
 
     await request(getApiUrl(), {
         method: "POST",
 
-        body,
+        headers: {
+            "Content-Type":
+                "text/plain;charset=UTF-8",
+        },
+
+        body: JSON.stringify(
+            requestBody
+        ),
     });
 }
