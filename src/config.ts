@@ -159,14 +159,14 @@ export const wedding = {
     music: {
         enabled: true,
 
-        src: "/assets/audio/aku-memilihmu.mp3",
+        src: "/assets/audio/bernaung.mp3",
 
-        title: "Aku Memilihmu - Brisia Jodie & Fabio Asher",
+        title: "Bernaung - Feby Putri",
 
         volume: 0.7,
 
-        // Mulai dari menit 01:31.
-        startAt: 91,
+        // Mulai dari menit 02:20
+        startAt: 140,
 
         loop: true,
     },
@@ -307,6 +307,25 @@ export const wedding = {
             },
         },
 
+        /* =====================================
+           NEW SECTION - LOVE STORY
+
+           Menggunakan video Canva.
+           Ditampilkan sebelum Wedding Gift.
+        ===================================== */
+
+        {
+            id: "story",
+
+            label: "Our Love Story",
+
+            type: "video",
+
+            video: "/assets/videos/IMG_08.mp4",
+
+            aspectRatio: 9 / 16,
+        },
+
         {
             id: "gift",
 
@@ -323,6 +342,12 @@ export const wedding = {
             type: "rsvp",
         },
 
+        /* =====================================
+           CLOSING VIDEO
+
+           IMG_08 lama dipindah ke IMG_09.
+        ===================================== */
+
         {
             id: "closing",
 
@@ -330,7 +355,7 @@ export const wedding = {
 
             type: "video",
 
-            video: "/assets/videos/IMG_08.mp4",
+            video: "/assets/videos/IMG_09.mp4",
 
             aspectRatio: 9 / 16,
         },
@@ -353,7 +378,10 @@ export const wedding = {
     },
 
     /* =====================================
-       LOVE STORY
+       NATIVE LOVE STORY
+
+       Tetap disabled karena Love Story
+       menggunakan video Canva pada sections.
     ===================================== */
 
     story: {
@@ -402,6 +430,14 @@ export const wedding = {
                 label: "Map",
 
                 icon: "location",
+            },
+
+            {
+                id: "story",
+
+                label: "Story",
+
+                icon: "story",
             },
 
             {
